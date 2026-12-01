@@ -170,20 +170,56 @@ local function Decode(data)
     return HttpService:JSONDecode(data)
 end
 
-coroutine.wrap(function()
-    local res = Decode(game:HttpGet("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. LocalPlayer.UserId .. "&size=420x420&format=Png&isCircular=false"))
-    _G.thumbnailUrl_headshot = res.data[1].imageUrl
-end)()
-
-coroutine.wrap(function()
-    local res = Decode(game:HttpGet("https://thumbnails.roblox.com/v1/users/avatar?userIds=".. LocalPlayer.UserId .. "&size=420x420&format=Png&isCircular=false"))
-    _G.thumbnailUrl_avatar = res.data[1].imageUrl
-end)()
-
-local requestt = http_request or request or syn.request or HttpGet or HttpPost
-local res = requestt({Url = "https://apis.roblox.com/universes/v1/places/" .. game.PlaceId .. "/universe"})
-local Universe = Decode(res.Body)["universeId"]
+-- web lookups are cached (memory + file) and never fatal: reloading the UI used to hit Roblox rate
+-- limits / time out and stop the whole script (2026-11-16)
 local RootPath = "RFManager"
+local CacheDir = RootPath .. "/_cache"
+pcall(function()
+    if not isfolder(RootPath) then makefolder(RootPath) end
+    if not isfolder(CacheDir) then makefolder(CacheDir) end
+end)
+getgenv().__GUI_CACHE = getgenv().__GUI_CACHE or {}
+local function cached(key, max_age, fetch, default)
+    local mem = getgenv().__GUI_CACHE[key]
+    if mem ~= nil then return mem end
+    local path = CacheDir .. "/" .. key .. ".json"
+    local old = nil
+    pcall(function()
+        if isfile(path) then old = Decode(readfile(path)) end
+    end)
+    if old and old.v ~= nil and os.time() - (old.t or 0) < max_age then
+        getgenv().__GUI_CACHE[key] = old.v
+        return old.v
+    end
+    local ok, v = pcall(fetch)
+    if ok and v ~= nil then
+        getgenv().__GUI_CACHE[key] = v
+        pcall(function() writefile(path, Encode({ t = os.time(), v = v })) end)
+        return v
+    end
+    if old and old.v ~= nil then return old.v end      -- stale beats nothing
+    return default
+end
+
+task.spawn(function()
+    _G.thumbnailUrl_headshot = cached("headshot_" .. LocalPlayer.UserId, 86400, function()
+        local res = Decode(game:HttpGet("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. LocalPlayer.UserId .. "&size=420x420&format=Png&isCircular=false"))
+        return res.data[1].imageUrl
+    end, "")
+end)
+task.spawn(function()
+    _G.thumbnailUrl_avatar = cached("avatar_" .. LocalPlayer.UserId, 86400, function()
+        local res = Decode(game:HttpGet("https://thumbnails.roblox.com/v1/users/avatar?userIds=".. LocalPlayer.UserId .. "&size=420x420&format=Png&isCircular=false"))
+        return res.data[1].imageUrl
+    end, "")
+end)
+
+local requestt = http_request or request or (syn and syn.request) or HttpGet or HttpPost
+-- game.GameId is the universe id: no web call needed (the old apis.roblox.com lookup timed out)
+local Universe = (game.GameId ~= 0 and game.GameId) or cached("universe_" .. game.PlaceId, 30 * 86400, function()
+    local res = requestt({Url = "https://apis.roblox.com/universes/v1/places/" .. game.PlaceId .. "/universe"})
+    return Decode(res.Body)["universeId"]
+end, game.PlaceId)
 local FolderGamePath = RootPath .. "/" .. Universe
 local PlayerFilePath = FolderGamePath .. "/" .. LocalPlayer.UserId .. ".json"
 
@@ -452,7 +488,9 @@ function create:Win(text, logo)
 
 
     local NameOfGame = Instance.new("TextLabel")
-	local GameName = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name
+	local GameName = cached("gamename_" .. game.PlaceId, 7 * 86400, function()
+		return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name
+	end, "Game " .. tostring(game.PlaceId))
 	function func_RFM:GameName()
 		return GameName
 	end
