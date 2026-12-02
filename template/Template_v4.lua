@@ -266,7 +266,10 @@ end
 
 -- Saved values load and save by themselves.
 -- File: <ConfigFolder>/<UniverseId>/<UserId>.json   Key: "<Tab>/<Group>/<Name>" (or Flag = "...")
-local Window = Library:Window({
+-- every UI element lives in this one table, so adding more UI never adds locals
+-- (Luau allows 200 locals per function)
+local UI = {}
+UI.Window = Library:Window({
     Title        = "Kitsune Hub",
     SubTitle     = "Game Name",
     -- Logo         = 11390492777,
@@ -278,16 +281,16 @@ local Window = Library:Window({
 })
 
 ----------------------------------------------------------------- Main
-local Workspace = Window:Section("Workspace")
-local Home      = Workspace:Tab({ Name = "Home" })   -- Icon = rbxassetid number
+UI.Workspace = UI.Window:Section("Workspace")
+UI.Home      = UI.Workspace:Tab({ Name = "Home" })   -- Icon = rbxassetid number
 
-local Stats = Home:Group({ Title = "Currencies", Side = "Full" })
-local Gems  = Stats:Stat({ Title = "Gems", Value = 0 })
-local Gold  = Stats:Stat({ Title = "Gold", Value = 0 })
+UI.Stats = UI.Home:Group({ Title = "Currencies", Side = "Full" })
+UI.Gems  = UI.Stats:Stat({ Title = "Gems", Value = 0 })
+UI.Gold  = UI.Stats:Stat({ Title = "Gold", Value = 0 })
 
-local Farm = Home:Group({ Title = "Farm", Side = "Left" })
+UI.Farm = UI.Home:Group({ Title = "Farm", Side = "Left" })
 
-Farm:Toggle({
+UI.Farm:Toggle({
     Name = "Test",
     Default = false,
     Callback = function(toggle)
@@ -295,7 +298,7 @@ Farm:Toggle({
     end,
 })
 
-Farm:Slider({
+UI.Farm:Slider({
     Name = "Walk Speed",
     Min = 1, Max = 30, Default = 17, Step = 1,
     Callback = function(value)
@@ -304,7 +307,7 @@ Farm:Slider({
     end,
 })
 
-local BuildDrop = Farm:Dropdown({
+UI.BuildDrop = UI.Farm:Dropdown({
     Name = "Select Build",
     Options = { "Option 1", "Option 2", "Option 3" },
     Callback = function(selected)
@@ -313,38 +316,38 @@ local BuildDrop = Farm:Dropdown({
 })
 -- BuildDrop:Refresh({ "New 1", "New 2" })
 
-local Info = Home:Group({ Title = "Player", Side = "Right" })
-local Level = Info:Info({ Title = "Player Level", Value = 1 })
+UI.Info = UI.Home:Group({ Title = "Player", Side = "Right" })
+UI.Level = UI.Info:Info({ Title = "Player Level", Value = 1 })
 
 -- read any saved value from anywhere:
 -- Library.Flags["Home/Farm/Test"]
 
 ----------------------------------------------------------------- Misc
-local System = Window:Section("System")
-local Misc   = System:Tab({ Name = "Misc" })
-local Tools  = Misc:Group({ Title = "Tools", Side = "Left" })
+UI.System = UI.Window:Section("System")
+UI.Misc   = UI.System:Tab({ Name = "Misc" })
+UI.Tools  = UI.Misc:Group({ Title = "Tools", Side = "Left" })
 
-Tools:Button({ Name = "Update UI", Callback = function()
+UI.Tools:Button({ Name = "Update UI", Callback = function()
     writefile(CACHE, game:HttpGet(URL))
     Library:Notify({ Title = "Update", Text = "Re-execute to load the new UI.", Type = "Success" })
 end })
 
-local Protect = Misc:Group({ Title = "Protection", Side = "Right" })
-Protect:Toggle({
+UI.Protect = UI.Misc:Group({ Title = "Protection", Side = "Right" })
+UI.Protect:Toggle({
     Name = "Anti AFK", Default = true,
     Callback = function(v) Protection.AntiAFK = v end,
 })
-Protect:Toggle({
+UI.Protect:Toggle({
     Name = "Auto Reconnect", Default = true,
     Description = "Rejoins when you get disconnected",
     Callback = function(v) Protection.AutoReconnect = v end,
 })
 
-Tools:Button({ Name = "Rejoin", Callback = function()
+UI.Tools:Button({ Name = "Rejoin", Callback = function()
     TeleportService:Teleport(game.PlaceId)
 end })
 
-Tools:Button({ Name = "Send Webhook", Callback = function()
+UI.Tools:Button({ Name = "Send Webhook", Callback = function()
     local webhook = Library.Webhook.new("PUT_WEBHOOK_URL_HERE")
     webhook:setUsername("Bot Name")
     webhook:setTitle("Gem Report")
@@ -359,28 +362,28 @@ Tools:Button({ Name = "Send Webhook", Callback = function()
 end })
 
 ----------------------------------------------------------------- Connection
-local Connection = System:Tab({ Name = "Connection" })
-local Console    = Connection:Group({ Title = "Remote Console", Side = "Left" })
+UI.Connection = UI.System:Tab({ Name = "Connection" })
+UI.Console    = UI.Connection:Group({ Title = "Remote Console", Side = "Left" })
 
 -- the input comes first: callbacks fire on load, so the URL is set before the toggle starts
-Console:Input({
+UI.Console:Input({
     Name = "Server URL", Default = RC.Url, Placeholder = "http://<PC IP>:8767",
     Callback = function(v)
         RC.Url = (tostring(v):gsub("/+$", ""))
         if RC.Running then RC.Start() end   -- restart on the new address
     end,
 })
-Console:Toggle({
+UI.Console:Toggle({
     Name = "Remote Console", Default = false,
     Description = "Run code sent from server/rc.py on the PC",
     Callback = function(v)
         if v then RC.Start() else RC.Stop() end
     end,
 })
-local RCStatus = Console:Info({ Title = "Status", Value = RC.Status })
+UI.RCStatus = UI.Console:Info({ Title = "Status", Value = RC.Status })
 
-local ConsoleHelp = Connection:Group({ Title = "How to use", Side = "Right" })
-ConsoleHelp:Paragraph({
+UI.ConsoleHelp = UI.Connection:Group({ Title = "How to use", Side = "Right" })
+UI.ConsoleHelp:Paragraph({
     Title = "PC side",
     Text = "server/start_rc.bat  (or: python server/rc.py serve)\n"
         .. "python server/rc.py run -e \"Log(game.JobId)\"\n"
@@ -391,10 +394,10 @@ ConsoleHelp:Paragraph({
 ----------------------------------------------------------------- loops
 task.spawn(function()
     while not Library.Unloaded do
-        RCStatus:Set(RC.Status)
-        Gems:Set(LocalPlayer:GetAttribute("gems") or 0)
-        Gold:Set(LocalPlayer:GetAttribute("gold") or 0)
-        Level:Set(LocalPlayer:GetAttribute("level") or 1)
+        UI.RCStatus:Set(RC.Status)
+        UI.Gems:Set(LocalPlayer:GetAttribute("gems") or 0)
+        UI.Gold:Set(LocalPlayer:GetAttribute("gold") or 0)
+        UI.Level:Set(LocalPlayer:GetAttribute("level") or 1)
         task.wait(1)
     end
 end)
